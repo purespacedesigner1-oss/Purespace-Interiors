@@ -257,16 +257,18 @@ details p{margin:0 0 18px;color:var(--mute)}
 </div>
 <div class="rv" style="flex:1 1 420px;background:var(--bg);color:var(--ink);border-radius:26px;padding:clamp(24px,3vw,40px)">
 <form class="cform" id="cform">
-<div><label for="nm">Full name</label><input id="nm" required autocomplete="name"></div>
-<div><label for="ph">Phone</label><input id="ph" type="tel" required autocomplete="tel"></div>
-<div><label for="em">Email</label><input id="em" type="email" autocomplete="email"></div>
-<div><label for="sp">Space type</label><select id="sp"><option>Full home</option><option>Living room</option><option>Kitchen</option><option>Bedroom</option><option>Bathroom</option><option>Home office</option><option>Balcony</option></select></div>
-<div class="full"><label for="ms">Tell us about your project</label><textarea id="ms" rows="4" placeholder="Size, timeline, styles you love…"></textarea></div>
-<button class="btn wood full" type="submit">Request free consultation</button>
+<div><label for="nm">Full name</label><input id="nm" name="fullName" required autocomplete="name"></div>
+<div><label for="ph">Phone</label><input id="ph" name="phone" type="tel" required autocomplete="tel"></div>
+<div><label for="em">Email</label><input id="em" name="email" type="email" autocomplete="email"></div>
+<div><label for="sp">Space type</label><select id="sp" name="spaceType"><option value="Residential">Residential</option><option value="Commercial">Commercial</option></select></div>
+<div><label for="spsub">Property type</label><select id="spsub" name="spaceSubType"></select></div>
+<div class="full"><label for="ms">Tell us about your project</label><textarea id="ms" name="projectDetails" rows="4" placeholder="Size, timeline, styles you love…"></textarea></div>
+<p id="cform-err" class="full" hidden style="color:#b42318;font-size:14px;margin:0"></p>
+<button class="btn wood full" id="csubmit" type="submit">Request free consultation</button>
 </form>
 <div id="thanks" hidden style="text-align:center;padding:40px 0">
 <h3 style="font-size:28px">Thank you!</h3>
-<p style="color:var(--mute)">Your details are noted on this page. Connect the form to your email or CRM to receive requests.</p>
+<p style="color:var(--mute)">Your consultation request has been received. We'll be in touch shortly.</p>
 <button class="btn dark" id="again" type="button">Send another request</button>
 </div>
 </div>
@@ -428,8 +430,60 @@ filt.addEventListener('click', (e) => { const b = e.target.closest('button'); if
 drawProj();
 
 /* ---------- contact ---------- */
-$('#cform').addEventListener('submit', (e) => { e.preventDefault(); $('#cform').hidden = true; $('#thanks').hidden = false; });
-$('#again').onclick = () => { $('#cform').reset(); $('#cform').hidden = false; $('#thanks').hidden = true; };
+const GOOGLE_SHEETS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwEe3Ir2bammn9af4c02VDDQabwbfWi9Ja1D4eE28MsHB9kBuGrNa4bkpluuMNI0i9gcQ/exec';
+const cform = $('#cform');
+const csubmit = $('#csubmit');
+const cformErr = $('#cform-err');
+const sp = $('#sp');
+const spsub = $('#spsub');
+const SPACE_SUBTYPES = {
+  Residential: ['1 BHK', '2 BHK', '3 BHK', '4 BHK', '5 BHK'],
+  Commercial: ['Dental Hospitals', 'Hospitals', 'Work Space/Office', 'Schools']
+};
+function updateSubSpaces() {
+  const opts = SPACE_SUBTYPES[sp.value] || [];
+  spsub.innerHTML = opts.map((o) => '<option value="' + o + '">' + o + '</option>').join('');
+}
+sp.addEventListener('change', updateSubSpaces);
+updateSubSpaces();
+cform.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  cformErr.hidden = true;
+  cformErr.textContent = '';
+  if (!GOOGLE_SHEETS_WEB_APP_URL || GOOGLE_SHEETS_WEB_APP_URL.includes('[YOUR_GOOGLE_SHEETS_WEB_APP_URL]')) {
+    cformErr.textContent = 'Google Sheets Web App URL is not configured yet. Follow google-apps-script/README.md to connect your sheet.';
+    cformErr.hidden = false;
+    return;
+  }
+  const payload = {
+    timestamp: new Date().toISOString(),
+    fullName: $('#nm').value.trim(),
+    phone: $('#ph').value.trim(),
+    email: $('#em').value.trim(),
+    spaceType: sp.value + ' - ' + spsub.value,
+    projectDetails: $('#ms').value.trim()
+  };
+  const origText = csubmit.textContent;
+  csubmit.disabled = true;
+  csubmit.textContent = 'Sending...';
+  try {
+    await fetch(GOOGLE_SHEETS_WEB_APP_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    cform.hidden = true;
+    $('#thanks').hidden = false;
+  } catch (err) {
+    cformErr.textContent = 'Could not send your request right now. Please try again or call us directly.';
+    cformErr.hidden = false;
+  } finally {
+    csubmit.disabled = false;
+    csubmit.textContent = origText;
+  }
+});
+$('#again').onclick = () => { cform.reset(); updateSubSpaces(); cformErr.hidden = true; cform.hidden = false; $('#thanks').hidden = true; };
 
 /* ---------- visibility + main loop ---------- */
 const vis = { walk: false, tour: false };
